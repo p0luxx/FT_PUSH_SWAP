@@ -1,0 +1,21 @@
+# Binarios
+push_swap
+checker
+checker_linux
+
+# Compilación
+build/
+*.o
+*.d
+*.a
+
+# Ficheros de prueba
+args.txt
+bench.txt
+
+# Editor / sistema
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

@@ -4,7 +4,7 @@
 
 # ft_push_swap 🔄
 
-Ordenamiento de pilas con operaciones limitadas. Implementación en C con múltiples estrategias adaptativas según el nivel de desorden del input.
+Ordenamiento de pilas con operaciones limitadas. Implementación en C con varias estrategias de ordenación y un modo adaptativo que elige la más adecuada según el nivel de desorden del input. Incluye el **bonus `checker`**.
 
 ---
 
@@ -12,25 +12,26 @@ Ordenamiento de pilas con operaciones limitadas. Implementación en C con múlti
 
 **ft_push_swap** es un proyecto del currículo de 42 cuyo objetivo es ordenar una lista de números enteros utilizando únicamente dos pilas (`a` y `b`) y un conjunto restringido de operaciones. El reto no es solo ordenar, sino hacerlo en el **mínimo número de movimientos posible**.
 
-El programa recibe una secuencia de enteros como argumentos y produce por la salida estándar la lista de operaciones necesarias para dejar la pila `a` completamente ordenada (de menor a mayor, con el menor en el tope) y la pila `b` vacía.
+El programa recibe una secuencia de enteros como argumentos y escribe por la salida estándar la lista de operaciones necesarias para dejar la pila `a` ordenada (de menor a mayor, con el menor en el tope) y la pila `b` vacía.
 
 ### Operaciones permitidas
 
 | Operación | Efecto |
 |-----------|--------|
-| `sa` / `sb` / `ss` | Intercambia los dos primeros elementos del tope de `a`, `b`, o ambos simultáneamente |
+| `sa` / `sb` / `ss` | Intercambia los dos primeros elementos del tope de `a`, `b`, o ambos |
 | `pa` / `pb` | Mueve el elemento del tope de `b` → `a`, o de `a` → `b` |
 | `ra` / `rb` / `rr` | Rota hacia arriba: el tope pasa al fondo en `a`, `b`, o ambos |
 | `rra` / `rrb` / `rrr` | Rota hacia abajo: el fondo pasa al tope en `a`, `b`, o ambos |
 
 ### Características principales
 
-- Implementación modular en C (norminette 42 compliant)
-- Tres algoritmos de ordenamiento con complejidades distintas
-- Modo adaptativo que selecciona el algoritmo óptimo según el grado de desorden medido
-- Modo benchmark (`--bench`) para analizar métricas de rendimiento por estrategia
-- Validación robusta de entradas: overflow, duplicados, argumentos inválidos
-- Lista doblemente enlazada como estructura de datos central para acceso O(1) a tope y fondo
+- Código modular en C, organizado por responsabilidades y conforme a la Norminette
+- Tres estrategias de ordenación + un caso optimizado para 2–5 elementos
+- Modo adaptativo que mide el desorden del input y elige estrategia
+- Modo benchmark (`--bench`) con métricas por estrategia y por operación
+- Validación de entradas: no numéricos, overflow de `int`, duplicados y flags inválidos
+- Pilas implementadas como lista doblemente enlazada (acceso O(1) a tope y fondo)
+- Bonus: programa `checker` que valida una secuencia de operaciones
 
 ---
 
@@ -38,25 +39,21 @@ El programa recibe una secuencia de enteros como argumentos y produce por la sal
 
 ### Requisitos
 
-- Compilador `gcc` con soporte para C99 o superior
-- Sistema Unix/Linux (macOS o Linux)
+- `cc` (gcc o clang)
+- Linux o macOS
 - `make`
 
 ### Compilación
 
 ```bash
-# Compilar el programa
-make
-
-# Limpiar archivos objeto
-make clean
-
-# Limpiar todo (incluido el ejecutable)
-make fclean
-
-# Recompilar desde cero
-make re
+make          # compila push_swap
+make bonus    # compila checker
+make clean    # elimina los objetos (build/)
+make fclean   # elimina objetos y ejecutables
+make re       # recompila desde cero
 ```
+
+Los objetos se generan en `build/obj/`, replicando la estructura de carpetas del código fuente.
 
 ### Ejecución
 
@@ -65,185 +62,173 @@ make re
 ./push_swap 3 1 2
 ./push_swap "5 2 8 1 9"
 
-# Especificar algoritmo manualmente
-./push_swap --simple 3 1 2
-./push_swap --medium "5 2 8 1 9"
-./push_swap --complex 42 7 3 19 1
+# Forzar una estrategia
+./push_swap --simple   3 1 2
+./push_swap --medium   "5 2 8 1 9"
+./push_swap --complex  42 7 3 19 1
+./push_swap --adaptive 42 7 3 19 1
 
-# Modo benchmark (imprime estadísticas por stderr)
+# Benchmark (estadísticas por stderr; combinable con una estrategia)
 ./push_swap --bench 3 1 2
 ./push_swap --simple --bench 3 1 2
 ```
 
-### Verificación con checker
+Ante cualquier entrada inválida el programa escribe `Error` por la salida de error y termina con código 1.
 
-El repositorio incluye el binario `checker_linux` provisto por 42 para validar que la secuencia de operaciones produce un stack correctamente ordenado:
+### Verificación con `checker` (bonus)
+
+`checker` lee las operaciones por la entrada estándar, las aplica sobre la pila y responde `OK` si `a` queda ordenada y `b` vacía, o `KO` en caso contrario.
 
 ```bash
+make bonus
 ARG="3 2 1 4 5"
-./push_swap $ARG | ./checker_linux $ARG
-# Output esperado: "OK"
+./push_swap $ARG | ./checker $ARG
+# OK
 ```
 
-### Testing automatizado
+### Prueba con números aleatorios
 
 ```bash
-# Script de tests incluido
-bash test.sh
-bash test_push_swap.sh
+ARG=$(shuf -i 0-9999 -n 500 | tr '\n' ' ')
+./push_swap $ARG | ./checker $ARG     # OK
+./push_swap $ARG | wc -l              # número de operaciones
 ```
 
 ---
 
-## Algoritmos: Explicación y Justificación
+## Algoritmos
 
-El proyecto implementa tres estrategias distintas de ordenamiento, seleccionables mediante flags. La elección del algoritmo adecuado depende del tamaño del input y de su grado de desorden.
+### 0. Casos pequeños (2–5 elementos) — `ft_sort_small`
 
-### 1. Insertion Sort Simple (`--simple`) — O(n²)
+Todas las estrategias delegan en este caso cuando la pila tiene 5 elementos o menos. Ordena 3 elementos con un máximo de 2 operaciones y, para 4–5, empuja los mínimos a `b`, ordena los 3 restantes y los devuelve.
 
-**Descripción:** Inserta cada elemento de la pila `b` en su posición correcta dentro de la pila `a`, rotando hasta encontrar el hueco adecuado.
+### 1. Simple (`--simple`) — O(n²)
 
-**Justificación:** Para inputs pequeños (n ≤ ~10 elementos), el overhead de algoritmos más complejos no compensa. El insertion sort, aunque cuadrático en el caso general, produce secuencias de operaciones compactas cuando los elementos están casi ordenados o cuando n es reducido. Su implementación es directa y verificable, lo que facilita la depuración.
+**Descripción:** ordenación por selección. En cada paso localiza el mínimo de `a`, lo sube al tope por el camino más corto (`ra` o `rra`) y lo empuja a `b`. Al terminar, devuelve todo a `a` con `pa`, ya ordenado.
 
-**Cuándo usarlo:** Inputs pequeños o con desorden menor al 20%.
+**Cuándo:** inputs pequeños o casi ordenados (desorden < 20 %).
 
----
+### 2. Medium (`--medium`) — O(n√n)
 
-### 2. Insertion Chunked (`--medium`) — O(n√n)
+**Descripción:** normaliza los valores a índices `0..n-1` y los divide en *chunks* de tamaño ~√n. Envía a `b` los elementos chunk a chunk y después los devuelve a `a` subiendo en cada paso el máximo de `b` por la rotación más barata.
 
-**Descripción:** Divide el input en chunks (bloques de tamaño ~√n) y los transfiere a `b` en orden de chunk. Luego los reinserta en `a` con lógica de rotación minimizada eligiendo en cada paso el elemento que requiere menos movimientos.
+**Por qué funciona:** agrupar elementos cercanos en su posición final amortiza el coste de las rotaciones; el tamaño ~√n equilibra el número de chunks (rotaciones en `a`) con el tamaño de cada uno (rotaciones en `b`).
 
-**Justificación:** El truco fundamental de este algoritmo es que, en lugar de insertar elemento a elemento (O(n²)), agrupa elementos cercanos en su posición final. Al procesar grupos, se amortiza el coste de las rotaciones: mover varios elementos del mismo chunk en un solo recorrido de pila reduce drásticamente el número total de operaciones respecto al insertion sort puro. El tamaño de chunk de √n es el balance empírico óptimo entre el número de chunks (rotaciones en `a`) y el tamaño de cada chunk (rotaciones en `b`).
+**Cuándo:** desorden moderado (20 %–50 %).
 
-**Cuándo usarlo:** Inputs de tamaño medio (n entre 50 y 200), desorden moderado.
+### 3. Complex (`--complex`) — O(n log n)
 
----
+**Descripción:** Radix sort LSD en base 2. Tras normalizar los valores a índices, recorre los bits de menor a mayor peso: los elementos con el bit a 0 se envían a `b` y los que lo tienen a 1 se rotan en `a`; después se devuelven todos a `a`.
 
-### 3. Radix LSD (`--complex`) — O(n log n)
+**Por qué funciona:** el número de pasadas es log₂(n) y cada una cuesta O(n) operaciones, de forma predecible e independiente del rango de valores.
 
-**Descripción:** Normaliza los valores a índices 0..n-1 y los ordena bit a bit de menos significativo a más significativo (Least Significant Digit). En cada pasada, los elementos con el bit actual a 0 permanecen en `a` y los que tienen el bit a 1 se mueven a `b`; luego se reinsertan.
+**Cuándo:** desorden alto (≥ 50 %) o inputs grandes.
 
-**Justificación:** Radix LSD es el algoritmo con mejor escalabilidad teórica para este problema. Al operar sobre representaciones binarias de los índices normalizados, el número de pasadas es log₂(n), y cada pasada cuesta O(n) operaciones. Para n = 500, esto supone ~9 pasadas de 500 movimientos cada una (≈ 4500 operaciones), muy por debajo del límite impuesto por el evaluador de 42. La normalización previa (mapeo de valores arbitrarios a índices contiguos) elimina la dependencia del rango de los valores y hace el algoritmo predecible independientemente del input.
+### 4. Adaptativo (`--adaptive`, por defecto)
 
-**Cuándo usarlo:** Inputs grandes (n ≥ 200), cualquier nivel de desorden. Es el algoritmo más robusto para el caso general.
-
----
-
-### 4. Modo Adaptativo (`--adaptive`, comportamiento por defecto)
-
-El modo adaptativo mide el **grado de desorden** del input antes de decidir qué estrategia usar. El desorden se calcula como la proporción de inversiones respecto al máximo posible: un array ordenado tiene desorden 0.0, uno completamente invertido tiene desorden 1.0.
+Antes de ordenar, calcula el **desorden** como la proporción de pares invertidos respecto al total de pares (0.0 = ordenado, 1.0 = totalmente invertido):
 
 ```
-disorder < 0.2  →  --simple   (pocos intercambios necesarios)
-disorder < 0.5  →  --medium   (desorden moderado, chunking eficiente)
-disorder ≥ 0.5  →  --complex  (alto desorden, Radix es óptimo)
+disorder < 0.2   →  simple
+disorder < 0.5   →  medium
+disorder ≥ 0.5   →  complex
 ```
 
-**Justificación:** No existe un único algoritmo óptimo para todos los casos. Un array casi ordenado pagará un coste innecesario con Radix (que no aprovecha el orden parcial existente), mientras que un insertion sort sobre 500 elementos completamente desordenados produciría decenas de miles de operaciones. El modo adaptativo combina lo mejor de cada estrategia tomando una decisión informada en tiempo de ejecución.
+Si la entrada ya está ordenada, no se imprime ninguna operación.
+
+### Resultados orientativos
+
+| Tamaño | Operaciones (aprox., input aleatorio) |
+|--------|---------------------------------------|
+| 3 | ≤ 2 |
+| 5 | ≤ 10 |
+| 100 | ~700 |
+| 500 | ~6000 |
 
 ---
 
-## Estructura del Proyecto
+## Estructura del proyecto
 
 ```
 ft_push_swap/
-├── push_swap.c              # Punto de entrada y orquestación
-├── push_swap.h              # Header: estructuras, prototipos
-├── ft_flags.c               # Parseo y validación de flags
-├── ft_error.c               # Gestión de errores y liberación de memoria
-├── ft_validate_inputs.c     # Validación y parseo de argumentos
-├── ft_bench.c               # Métricas de benchmark
-│
-├── algorithms/              # Implementaciones de los tres algoritmos
-│   ├── ft_sort_simple.c
-│   ├── ft_sort_medium.c
-│   ├── ft_sort_complex.c
-│   └── ft_sort_adaptive.c
-│
-├── moves/                   # Operaciones primitivas sobre pilas
-│   ├── ft_swap.c            # sa, sb, ss
-│   ├── ft_push.c            # pa, pb
-│   ├── ft_rotate.c          # ra, rb, rr
-│   └── ft_rrotate.c         # rra, rrb, rrr
-│
-├── list_utils/              # Lista doblemente enlazada
-│   ├── ft_lstnew.c
-│   ├── ft_lstadd_back.c
-│   ├── ft_lstadd_front.c
-│   ├── ft_lstlast.c
-│   ├── ft_lstsize.c
-│   ├── ft_lstdelone.c
-│   ├── ft_lstclear.c
-│   ├── ft_lstiter.c
-│   └── ft_lstmap.c
-│
-├── utils/                   # Utilidades generales
-│   ├── ft_atoi.c            # Conversión string → int con detección de overflow
-│   ├── ft_split.c           # División de strings
-│   ├── ft_strncmp.c
-│   ├── ft_is_num.c
-│   └── ft_check_argv.c
-│
-├── ft_printf/               # Librería ft_printf (dependencia interna)
-├── DOCS/                    # Diagrama de estructuras de datos (SVG)
 ├── Makefile
-├── checker_linux            # Checker oficial de 42 (binario Linux)
-└── README.md
-```
-
----
-
-## Ejemplos de Uso
-
-```bash
-# Verificar que 3 números se ordenan
-$ ./push_swap 3 1 2
-
-$ ARG="4 67 3 87 23"; ./push_swap --complex $ARG | ./checker_linux $ARG
-
-# Contar operaciones para 100 números aleatorios
-$ shuf -i 0-9999 -n 500 > args.txt ; ./push_swap --bench $(cat args.txt) 2> bench.txt | ./checker_linux $(cat args.txt)
-
-$ cat bench.txt 
-
-# Benchmark completo
-$ ./push_swap --bench --complex 9 3 7 1 5
-[bench] disorder:   70.0%
-[bench] strategy:   Complex
-[bench] total_ops:  25
-[bench] sa:  0  sb:  0  ss:  0  pa:  10  pb:  10
-[bench] ra:  5  rb:  0  rr:  0  rra:  0  rrb:  0  rrr:  0
+├── README.md
+├── include/
+│   ├── push_swap.h              # Estructuras (t_stack, t_node, t_flags, t_bench…) y prototipos
+│   ├── checker_bonus.h          # Prototipos del checker
+│   ├── libft.h
+│   └── ft_printf.h
+│
+├── src/
+│   ├── core/                    # Punto de entrada y orquestación
+│   │   ├── push_swap.c          # main, selección de estrategia, salida del benchmark
+│   │   ├── ft_flags.c           # Parseo y validación de flags
+│   │   ├── ft_bench.c           # Cálculo del desorden e inicialización de métricas
+│   │   └── ft_error.c           # Gestión de errores y liberación de memoria
+│   │
+│   ├── parsing/                 # Validación de la entrada
+│   │   ├── ft_validate_inputs.c # Recorre argv, separa flags y números
+│   │   ├── ft_check_argv.c
+│   │   ├── ft_is_num.c
+│   │   ├── ft_atol.c            # Conversión con detección de overflow
+│   │   └── ft_has_duplicates.c
+│   │
+│   ├── stack/                   # Pila como lista doblemente enlazada
+│   │   ├── ft_init_stack.c
+│   │   ├── ft_add_node.c
+│   │   ├── ft_is_sorted.c
+│   │   └── ft_lst*.c
+│   │
+│   ├── moves/                   # Operaciones sobre las pilas
+│   │   ├── ft_swap.c            # sa, sb, ss
+│   │   ├── ft_push.c            # pa, pb
+│   │   ├── ft_rotate.c          # ra, rb, rr
+│   │   ├── ft_rrotate.c         # rra, rrb, rrr
+│   │   └── record_operation.c   # Registro e impresión de operaciones
+│   │
+│   └── algorithms/
+│       ├── ft_sort_small.c      # 2–5 elementos
+│       ├── ft_sort_simple.c     # Selección — O(n²)
+│       ├── ft_sort_medium*.c    # Chunks — O(n√n)
+│       ├── ft_sort_complex*.c   # Radix LSD — O(n log n)
+│       └── ft_sort_adaptative.c # Selector por desorden
+│
+├── bonus/
+│   ├── checker_bonus.c
+│   └── checker_utils_bonus.c
+│
+└── lib/                         # Código reutilizado de proyectos anteriores
+    ├── libft/                   # ft_split, ft_str*, ft_mem*, ft_put*_fd…
+    └── ft_printf/
 ```
 
 ---
 
 ## Recursos
 
-### Documentación y referencias
-
-- [The Push Swap Project — Medium (Jamie Dawson)](https://medium.com/@jamiedawson/push-swap-a-project-about-sorting-algorithms-d0b7b4f1c11b) — Explicación general del proyecto y estrategias comunes
-- [Visualizador de Push Swap](https://github.com/o-reo/push_swap_visualizer) — Herramienta para visualizar las operaciones gráficamente
-- [Radix Sort — Wikipedia](https://en.wikipedia.org/wiki/Radix_sort) — Base teórica del algoritmo Radix LSD
-- [Counting Inversions — GeeksForGeeks](https://www.geeksforgeeks.org/counting-inversions/) — Fundamento para la métrica de desorden adaptativo
-- [Norminette 42](https://github.com/42School/norminette) — Herramienta de validación del estilo de código de 42
+- [Push Swap: a project about sorting algorithms — Jamie Dawson (Medium)](https://medium.com/@jamiedawson/push-swap-a-project-about-sorting-algorithms-d0b7b4f1c11b)
+- [push_swap_visualizer](https://github.com/o-reo/push_swap_visualizer) — visualizador gráfico de las operaciones
+- [Radix sort — Wikipedia](https://en.wikipedia.org/wiki/Radix_sort)
+- [Counting Inversions — GeeksforGeeks](https://www.geeksforgeeks.org/counting-inversions/) — base de la métrica de desorden
+- [Norminette](https://github.com/42School/norminette)
 
 ### Uso de Inteligencia Artificial
 
-Durante el desarrollo de este proyecto se utilizó Claude (Anthropic) como herramienta de apoyo en las siguientes áreas:
+Durante el desarrollo se utilizó Claude (Anthropic) como herramienta de apoyo:
 
-- **Diseño de la estructura de datos:** Se consultó sobre el uso de lista doblemente enlazada vs. arrays para implementar las pilas, evaluando los trade-offs de cada opción en términos de complejidad de rotación y acceso a tope/fondo.
-- **Elección y análisis de algoritmos:** Se utilizó IA para contrastar las complejidades del insertion sort, chunking y Radix LSD, y para razonar sobre los umbrales óptimos del modo adaptativo.
-- **Depuración:** Se consultaron casos límite relacionados con overflow en `ft_atoi`, manejo de entradas negativas y detección de duplicados.
-- **Generación del README:** Este documento fue redactado con ayuda de Claude a partir del análisis del código fuente del repositorio.
+- **Estructura de datos:** comparación entre lista doblemente enlazada y arrays para las pilas.
+- **Algoritmos:** contraste de complejidades y razonamiento sobre los umbrales del modo adaptativo.
+- **Depuración:** casos límite de overflow, números negativos y duplicados.
+- **Documentación:** redacción de este README a partir del código fuente.
 
-La IA no generó código fuente directamente incluido en el proyecto; su rol fue consultivo y de documentación.
+La IA no generó código fuente incluido en el proyecto; su papel fue consultivo y de documentación.
 
 ---
 
 ## Autores
 
 | Login | Área principal |
-|-------|---------------|
+|-------|----------------|
 | **smilitar** | Parseo de flags, validación de inputs, orquestación |
 | **gorkgall** | Estructuras de datos, lista enlazada, control general |
 
